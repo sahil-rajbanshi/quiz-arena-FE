@@ -1,0 +1,12 @@
+/* Quiz Arena — global stylesheet entry.
+   Load order matters: tokens → base/reset → shared components → layout →
+   feature areas (home, quizzes, live room, pages). */
+
+@import './tokens.css';
+@import './base.css';
+@import './components.css';
+@import './layout.css';
+@import './home.css';
+@import './quizzes.css';
+@import './room.css';
+@import './pages.css';
