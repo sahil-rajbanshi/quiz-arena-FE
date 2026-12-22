@@ -46,16 +46,6 @@ const HeroArenaCore = lazy(() => import('../components/fx/HeroArenaCore'));
 const MOCK_OPTIONS = ['Mars', 'Jupiter', 'Venus', 'Saturn'];
 const MOCK_ICONS = [Triangle, Diamond, Circle, Square];
 
-const MARQUEE_ITEMS = [
-  'Speed-based scoring',
-  'Live leaderboard',
-  'Up to 50 questions',
-  'Room codes in seconds',
-  'Answer-by-answer review',
-  'Works on any device',
-  'No downloads',
-];
-
 const STEPS = [
   {
     icon: ListChecks,
@@ -447,19 +437,6 @@ export function HomePage() {
           </div>
         </div>
 
-        <div className="hero-marquee" aria-hidden="true">
-          <div className="hero-marquee__track">
-            {[0, 1].map((copy) => (
-              <div className="hero-marquee__group" key={copy}>
-                {MARQUEE_ITEMS.map((item) => (
-                  <span className="hero-marquee__item" key={`${copy}-${item}`}>
-                    {item}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-        </div>
       </section>
 
       <section className="section container">
