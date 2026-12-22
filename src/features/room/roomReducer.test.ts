@@ -507,3 +507,186 @@ describe('roomReducer — live events', () => {
     expect(roomReducer(state, { type: 'NOPE' } as unknown as RoomAction)).toBe(state);
   });
 });
+
+describe('roomReducer — host play, expiry, extend, reopen, and chat', () => {
+  it('handles ROOM_TIME_EXPIRED and ROOM_EXTENDED (resetting an interrupted active round to lobby)', () => {
+    const active = inActiveQuestion();
+    const expired = roomReducer(active, {
+      type: 'ROOM_TIME_EXPIRED',
+      payload: {
+        code: 'ABC123',
+        roomExpiresAt: iso(10_000),
+        expiredAt: iso(10_000),
+        previousStatus: 'active',
+        canExtend: true,
+        serverNow: iso(10_000),
+      },
+      receivedAt: NOW + 10_000,
+    });
+    expect(expired.phase).toBe('expired');
+    expect(expired.status).toBe('expired');
+    expect(expired.question).toBeNull();
+    expect(expired.canExtend).toBe(true);
+
+    const extended = roomReducer(expired, {
+      type: 'ROOM_EXTENDED',
+      payload: {
+        code: 'ABC123',
+        roomExpiresAt: iso(1_810_000),
+        addedMinutes: 30,
+        status: 'lobby',
+        previousStatus: 'active',
+        restoredFromExpiry: true,
+        serverNow: iso(12_000),
+      },
+      receivedAt: NOW + 12_000,
+    });
+    expect(extended.persistent).toBe(true);
+    expect(extended.phase).toBe('lobby');
+    expect(extended.status).toBe('lobby');
+    expect(extended.roomExpiresAt).toBe(iso(1_810_000));
+    expect(extended.roomExpiredAt).toBeNull();
+    expect(extended.players.every((p) => p.score === 0)).toBe(true);
+    expect(extended.you.score).toBe(0);
+  });
+
+  it('restores expired finished room to finished on ROOM_EXTENDED and resets cleanly on ROOM_REOPENED', () => {
+    const finished = roomReducer(createInitialRoomState('ABC123'), {
+      type: 'ROOM_STATE',
+      payload: stateEvent({
+        status: 'finished',
+        persistent: true,
+        players: players.map((p) => ({ ...p, score: 500 })),
+        finishedAt: iso(50_000),
+      }),
+      receivedAt: NOW + 50_000,
+    });
+    const expired = roomReducer(finished, {
+      type: 'ROOM_TIME_EXPIRED',
+      payload: {
+        code: 'ABC123',
+        roomExpiresAt: iso(60_000),
+        expiredAt: iso(60_000),
+        previousStatus: 'finished',
+        canExtend: true,
+        serverNow: iso(60_000),
+      },
+      receivedAt: NOW + 60_000,
+    });
+    const extended = roomReducer(expired, {
+      type: 'ROOM_EXTENDED',
+      payload: {
+        code: 'ABC123',
+        roomExpiresAt: iso(1_860_000),
+        addedMinutes: 30,
+        status: 'finished',
+        previousStatus: 'finished',
+        restoredFromExpiry: true,
+        serverNow: iso(61_000),
+      },
+      receivedAt: NOW + 61_000,
+    });
+    expect(extended.phase).toBe('finished');
+    expect(extended.status).toBe('finished');
+
+    const reopened = roomReducer(extended, {
+      type: 'ROOM_REOPENED',
+      payload: {
+        code: 'ABC123',
+        status: 'lobby',
+        quizId: 'quiz2',
+        quizTitle: 'Round Two',
+        serverNow: iso(62_000),
+      },
+      receivedAt: NOW + 62_000,
+    });
+    expect(reopened.phase).toBe('lobby');
+    expect(reopened.status).toBe('lobby');
+    expect(reopened.quizTitle).toBe('Round Two');
+    expect(reopened.finished).toBeNull();
+    expect(reopened.players.every((p) => p.score === 0)).toBe(true);
+  });
+
+  it('tracks isPlaying on ROOM_UPDATED when host toggles play mode', () => {
+    const start = roomReducer(createInitialRoomState('ABC123'), {
+      type: 'ROOM_STATE',
+      payload: stateEvent({ players: [], you: { id: 'u1', username: null, score: 0, isHost: true, isPlaying: false, answeredCurrent: false } }),
+      receivedAt: NOW,
+    });
+    expect(start.you.isPlaying).toBe(false);
+
+    const playing = roomReducer(start, {
+      type: 'ROOM_UPDATED',
+      payload: {
+        code: 'ABC123',
+        status: 'lobby',
+        quizTitle: 'Space Trivia',
+        hostId: 'u1',
+        settings: { maxPlayers: 8, interludeSec: 5, hostPlays: true },
+        players: [{ userId: 'u1', username: 'Ada', score: 0, connected: true, joinedAt: iso() }],
+        startedAt: null,
+        finishedAt: null,
+        serverNow: iso(1000),
+      },
+      receivedAt: NOW + 1000,
+    });
+    expect(playing.you.isPlaying).toBe(true);
+    expect(playing.you.username).toBe('Ada');
+
+    const watching = roomReducer(playing, {
+      type: 'ROOM_UPDATED',
+      payload: {
+        code: 'ABC123',
+        status: 'lobby',
+        quizTitle: 'Space Trivia',
+        hostId: 'u1',
+        settings: { maxPlayers: 8, interludeSec: 5, hostPlays: false },
+        players: [],
+        startedAt: null,
+        finishedAt: null,
+        serverNow: iso(2000),
+      },
+      receivedAt: NOW + 2000,
+    });
+    expect(watching.you.isPlaying).toBe(false);
+    expect(watching.you.score).toBe(0);
+  });
+
+  it('appends live chat messages, prepends history, and deduplicates by id', () => {
+    const msg = (id: string, text: string) => ({
+      id,
+      code: 'ABC123',
+      senderId: 'u1',
+      username: 'Ada',
+      isHost: true,
+      text,
+      createdAt: iso(),
+    });
+
+    const withLive = roomReducer(createInitialRoomState('ABC123'), {
+      type: 'CHAT_MESSAGE',
+      payload: msg('m3', 'three'),
+    });
+    const withPage1 = roomReducer(withLive, {
+      type: 'CHAT_HISTORY_LOADED',
+      items: [msg('m2', 'two'), msg('m3', 'three')],
+      hasMore: true,
+      nextCursor: 'm2',
+      prepend: true,
+    });
+    expect(withPage1.messages.map((m) => m.id)).toEqual(['m2', 'm3']);
+    expect(withPage1.chatLoaded).toBe(true);
+    expect(withPage1.chatHasMore).toBe(true);
+
+    const withPage2 = roomReducer(withPage1, {
+      type: 'CHAT_HISTORY_LOADED',
+      items: [msg('m1', 'one')],
+      hasMore: false,
+      nextCursor: null,
+      prepend: true,
+    });
+    expect(withPage2.messages.map((m) => m.id)).toEqual(['m1', 'm2', 'm3']);
+    expect(withPage2.chatHasMore).toBe(false);
+    expect(withPage2.chatNextCursor).toBeNull();
+  });
+});

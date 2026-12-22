@@ -1,6 +1,6 @@
 /** Socket.io events, ack envelopes and payload shapes (see docs/socket-events.md). */
 
-import type { ValidationDetail } from './api';
+import type { ChatMessage, ValidationDetail } from './api';
 
 export interface AckSuccess<T> {
   ok: true;
@@ -23,6 +23,42 @@ export type AckResponse<T> = AckSuccess<T> | AckFailure;
 export interface RoomJoinPayload {
   code: string;
   token?: string;
+  asPlayer?: boolean;
+}
+
+export interface HostPlayPayload {
+  playing: boolean;
+}
+
+export interface HostPlayData {
+  playing: boolean;
+  observer: boolean;
+}
+
+export interface RoomExtendPayload {
+  addMinutes: number;
+}
+
+export interface RoomReopenPayload {
+  quizId?: string;
+}
+
+export interface RoomStopData {
+  code: string;
+  stopped: boolean;
+}
+
+export interface ChatSendPayload {
+  text: string;
+}
+
+export interface ChatSendData {
+  message: ChatMessage;
+}
+
+export interface ChatHistoryPayload {
+  limit?: number;
+  before?: string;
 }
 
 export interface RoomJoinData {
@@ -54,7 +90,7 @@ export interface AnswerSubmitData {
 
 /* ------------------------------ server -> client ----------------------------- */
 
-export type RoomPhase = 'lobby' | 'question' | 'interlude' | 'finished' | 'closed';
+export type RoomPhase = 'lobby' | 'question' | 'interlude' | 'finished' | 'expired' | 'closed';
 
 export interface PlayerState {
   userId: string;
@@ -67,6 +103,8 @@ export interface PlayerState {
 export interface RoomSettingsState {
   maxPlayers: number;
   interludeSec: number;
+  hostPlays?: boolean;
+  roomTimeLimitMin?: number | null;
 }
 
 export interface SelfState {
@@ -74,6 +112,7 @@ export interface SelfState {
   username: string | null;
   score: number;
   isHost: boolean;
+  isPlaying?: boolean;
   answeredCurrent: boolean;
 }
 
@@ -93,9 +132,13 @@ export interface CurrentQuestionSnapshot {
 
 export interface RoomStateEvent {
   code: string;
-  status: 'lobby' | 'active' | 'finished' | 'cancelled';
+  status: 'lobby' | 'active' | 'finished' | 'cancelled' | 'expired';
   quizTitle: string;
   hostId: string;
+  persistent?: boolean;
+  roomExpiresAt?: string | null;
+  roomExpiredAt?: string | null;
+  canExtend?: boolean;
   settings: RoomSettingsState;
   players: PlayerState[];
   leaderboard: import('./api').LeaderboardEntry[];
@@ -108,9 +151,12 @@ export interface RoomStateEvent {
 
 export interface RoomUpdatedEvent {
   code: string;
-  status: 'lobby' | 'active' | 'finished' | 'cancelled';
+  status: 'lobby' | 'active' | 'finished' | 'cancelled' | 'expired';
   quizTitle: string;
   hostId: string;
+  persistent?: boolean;
+  roomExpiresAt?: string | null;
+  roomExpiredAt?: string | null;
   settings: RoomSettingsState;
   players: PlayerState[];
   startedAt: string | null;
@@ -190,4 +236,31 @@ export type RoomClosedReason = 'cancelled' | 'host_left' | 'expired' | (string &
 export interface RoomClosedEvent {
   code: string;
   reason: RoomClosedReason;
+}
+
+export interface RoomTimeExpiredEvent {
+  code: string;
+  roomExpiresAt: string;
+  expiredAt: string;
+  previousStatus: 'lobby' | 'active' | 'finished';
+  canExtend: boolean;
+  serverNow: string;
+}
+
+export interface RoomExtendedEvent {
+  code: string;
+  roomExpiresAt: string;
+  addedMinutes: number;
+  status: 'lobby' | 'active' | 'finished';
+  previousStatus: 'lobby' | 'active' | 'finished';
+  restoredFromExpiry: boolean;
+  serverNow: string;
+}
+
+export interface RoomReopenedEvent {
+  code: string;
+  status: 'lobby';
+  quizId: string;
+  quizTitle: string;
+  serverNow: string;
 }

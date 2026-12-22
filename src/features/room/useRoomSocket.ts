@@ -12,22 +12,28 @@ import { API_BASE_URL } from '../../lib/config';
 import { ApiError } from '../../lib/errors';
 import { refreshAccessToken } from '../../lib/refresh';
 import { emitAck } from '../../lib/socketAck';
-import type { ValidationDetail } from '../../types/api';
+import type { ChatHistoryResponse, ValidationDetail } from '../../types/api';
 import type {
   AckResponse,
   AnswerCountEvent,
   AnswerSubmitData,
+  ChatSendData,
   GameFinishedEvent,
   GameStartData,
   GameStartedEvent,
   HostChangedEvent,
+  HostPlayData,
   QuestionEndEvent,
   QuestionStartEvent,
   RoomClosedEvent,
+  RoomExtendedEvent,
   RoomJoinData,
   RoomJoinPayload,
   RoomLeaveData,
+  RoomReopenedEvent,
   RoomStateEvent,
+  RoomStopData,
+  RoomTimeExpiredEvent,
   RoomUpdatedEvent,
 } from '../../types/socket';
 import {
@@ -62,6 +68,15 @@ export interface UseRoomSocketResult {
   leave: () => Promise<RoomLeaveData | null>;
   startGame: () => Promise<AckResponse<GameStartData>>;
   submitAnswer: (questionId: string, selectedIndex: number) => Promise<AckResponse<AnswerSubmitData>>;
+  setHostPlay: (playing: boolean) => Promise<AckResponse<HostPlayData>>;
+  extendRoom: (addMinutes: number) => Promise<AckResponse<RoomExtendedEvent>>;
+  reopenRoom: (quizId?: string) => Promise<AckResponse<RoomReopenedEvent>>;
+  stopRoom: () => Promise<AckResponse<RoomStopData>>;
+  sendChatMessage: (text: string) => Promise<AckResponse<ChatSendData>>;
+  loadChatHistory: (options?: {
+    limit?: number;
+    before?: string;
+  }) => Promise<AckResponse<ChatHistoryResponse>>;
 }
 
 function ackFailure(error: {
@@ -269,6 +284,18 @@ export function useRoomSocket({
     socket.on('game:finished', (payload: GameFinishedEvent) => {
       dispatch({ type: 'GAME_FINISHED', payload, receivedAt: Date.now() });
     });
+    socket.on('room:time_expired', (payload: RoomTimeExpiredEvent) => {
+      dispatch({ type: 'ROOM_TIME_EXPIRED', payload, receivedAt: Date.now() });
+    });
+    socket.on('room:extended', (payload: RoomExtendedEvent) => {
+      dispatch({ type: 'ROOM_EXTENDED', payload, receivedAt: Date.now() });
+    });
+    socket.on('room:reopened', (payload: RoomReopenedEvent) => {
+      dispatch({ type: 'ROOM_REOPENED', payload, receivedAt: Date.now() });
+    });
+    socket.on('chat:message', (payload: import('../../types/api').ChatMessage) => {
+      dispatch({ type: 'CHAT_MESSAGE', payload });
+    });
     socket.on('room:closed', (payload: RoomClosedEvent) => {
       dispatch({ type: 'ROOM_CLOSED', payload });
     });
@@ -326,6 +353,86 @@ export function useRoomSocket({
     [],
   );
 
+  const setHostPlay = useCallback(async (playing: boolean): Promise<AckResponse<HostPlayData>> => {
+    const socket = socketRef.current;
+    if (!socket) {
+      return {
+        ok: false,
+        error: { code: 'OFFLINE', message: 'You are not connected to the room.' },
+      };
+    }
+    return emitAck<HostPlayData>(socket, 'host:play', { playing }, 8000);
+  }, []);
+
+  const extendRoom = useCallback(
+    async (addMinutes: number): Promise<AckResponse<RoomExtendedEvent>> => {
+      const socket = socketRef.current;
+      if (!socket) {
+        return {
+          ok: false,
+          error: { code: 'OFFLINE', message: 'You are not connected to the room.' },
+        };
+      }
+      return emitAck<RoomExtendedEvent>(socket, 'room:extend', { addMinutes }, 8000);
+    },
+    [],
+  );
+
+  const reopenRoom = useCallback(
+    async (quizId?: string): Promise<AckResponse<RoomReopenedEvent>> => {
+      const socket = socketRef.current;
+      if (!socket) {
+        return {
+          ok: false,
+          error: { code: 'OFFLINE', message: 'You are not connected to the room.' },
+        };
+      }
+      return emitAck<RoomReopenedEvent>(socket, 'room:reopen', quizId ? { quizId } : {}, 8000);
+    },
+    [],
+  );
+
+  const stopRoom = useCallback(async (): Promise<AckResponse<RoomStopData>> => {
+    const socket = socketRef.current;
+    if (!socket) {
+      return {
+        ok: false,
+        error: { code: 'OFFLINE', message: 'You are not connected to the room.' },
+      };
+    }
+    return emitAck<RoomStopData>(socket, 'room:stop', {}, 8000);
+  }, []);
+
+  const sendChatMessage = useCallback(
+    async (text: string): Promise<AckResponse<ChatSendData>> => {
+      const socket = socketRef.current;
+      if (!socket) {
+        return {
+          ok: false,
+          error: { code: 'OFFLINE', message: 'You are not connected to the room.' },
+        };
+      }
+      return emitAck<ChatSendData>(socket, 'chat:send', { text }, 8000);
+    },
+    [],
+  );
+
+  const loadChatHistory = useCallback(
+    async (
+      options: { limit?: number; before?: string } = {},
+    ): Promise<AckResponse<ChatHistoryResponse>> => {
+      const socket = socketRef.current;
+      if (!socket) {
+        return {
+          ok: false,
+          error: { code: 'OFFLINE', message: 'You are not connected to the room.' },
+        };
+      }
+      return emitAck<ChatHistoryResponse>(socket, 'chat:history', options, 8000);
+    },
+    [],
+  );
+
   return {
     state,
     dispatch,
@@ -338,5 +445,11 @@ export function useRoomSocket({
     leave,
     startGame,
     submitAnswer,
+    setHostPlay,
+    extendRoom,
+    reopenRoom,
+    stopRoom,
+    sendChatMessage,
+    loadChatHistory,
   };
 }

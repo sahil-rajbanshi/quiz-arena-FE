@@ -1,8 +1,10 @@
 import type {
   AllAnswers,
   AuthResponse,
+  ChatHistoryResponse,
   CreatedRoom,
   CreateRoomInput,
+  ExtendRoomResponse,
   GameHistoryItem,
   GameResults,
   HealthResponse,
@@ -116,6 +118,27 @@ export const roomsApi = {
 
   cancel: (code: string) =>
     apiRequest<void>(`/rooms/${enc(code)}`, { method: 'DELETE', auth: 'required' }),
+
+  extend: (code: string, addMinutes: number) =>
+    apiRequest<ExtendRoomResponse>(`/rooms/${enc(code)}/extend`, {
+      method: 'POST',
+      body: { addMinutes },
+      auth: 'required',
+    }),
+
+  reopen: (code: string, quizId?: string) =>
+    apiRequest<{ room: import('../types/socket').RoomUpdatedEvent }>(`/rooms/${enc(code)}/reopen`, {
+      method: 'POST',
+      body: quizId ? { quizId } : {},
+      auth: 'required',
+    }),
+
+  messages: (code: string, query: { limit?: number; before?: string } = {}, signal?: AbortSignal) =>
+    apiRequest<ChatHistoryResponse>(`/rooms/${enc(code)}/messages`, {
+      query,
+      auth: 'required',
+      signal,
+    }),
 
   results: (code: string, signal?: AbortSignal) =>
     apiRequest<{ results: GameResults }>(`/rooms/${enc(code)}/results`, {

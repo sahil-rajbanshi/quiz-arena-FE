@@ -3165,3 +3165,277 @@
     animation: none !important;
   }
 }
+
+/* ==========================================================================
+   New feature additions: host play checkbox, room time chip, expired extend
+   actions, and room chat drawer (using existing theme tokens only)
+   ========================================================================== */
+
+.checkbox-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: rgba(9, 9, 28, 0.55);
+  cursor: pointer;
+  transition:
+    border-color var(--t-fast),
+    background var(--t-fast);
+}
+
+.checkbox-field:hover {
+  border-color: var(--border-strong);
+  background: rgba(124, 108, 255, 0.08);
+}
+
+.checkbox-field input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  flex: none;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.checkbox-field > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.checkbox-field strong {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.checkbox-field small {
+  font-size: 0.8rem;
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.room__time-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: rgba(148, 140, 255, 0.07);
+  font-size: 0.73rem;
+  font-weight: 700;
+  color: var(--text-soft);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.room__time-chip:not(:has(.room__time-extend)) {
+  padding-right: 10px;
+}
+
+.room__time-chip.is-low {
+  color: #ffe0a1;
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+}
+
+.room__time-chip.is-expired {
+  color: #ffa5b5;
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+}
+
+.room__time-extend.btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-pill);
+  font-size: 0.7rem;
+  gap: 3px;
+  color: #d5cdff;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+}
+
+.room__time-extend.btn:hover {
+  color: #fff;
+  background: rgba(124, 108, 255, 0.28);
+}
+
+.room__chat-btn.btn {
+  position: relative;
+  color: var(--text-soft);
+}
+
+.room__chat-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: #26091b;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.expired-extend-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chat-drawer {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100vw - 24px));
+  height: min(500px, calc(100vh - 104px));
+  overflow: hidden;
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-pop);
+  animation: popIn 200ms var(--ease-out);
+}
+
+.chat-drawer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.chat-drawer__head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.96rem;
+  color: var(--text);
+}
+
+.chat-drawer__head h2 svg {
+  color: var(--primary-bright);
+}
+
+.chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  overscroll-behavior: contain;
+}
+
+.chat-messages__more {
+  align-self: center;
+}
+
+.chat-messages__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: auto 0;
+  padding: 20px 10px;
+  font-size: 0.86rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.chat-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.chat-msg.is-me .chat-msg__body {
+  background: rgba(124, 108, 255, 0.14);
+  border-color: var(--primary-border);
+}
+
+.chat-msg__body {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--border-soft);
+  background: rgba(148, 140, 255, 0.05);
+}
+
+.chat-msg__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 3px;
+  font-size: 0.74rem;
+  color: var(--faint);
+}
+
+.chat-msg__meta strong {
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.chat-msg__text {
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-drawer__foot {
+  display: grid;
+  gap: 7px;
+  padding: 11px 12px 10px;
+  border-top: 1px solid var(--border-soft);
+  background: rgba(9, 9, 28, 0.5);
+}
+
+.chat-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-form__input.input {
+  min-height: 38px;
+  padding: 8px 11px;
+  font-size: 0.88rem;
+}
+
+.chat-form__send.btn {
+  height: 38px;
+  width: 38px;
+  padding: 0;
+  flex: none;
+}
+
+.chat-drawer__count {
+  justify-self: end;
+}
+
+@media (max-width: 640px) {
+  .chat-drawer {
+    right: 12px;
+    left: 12px;
+    bottom: 12px;
+    width: auto;
+    height: min(440px, calc(100vh - 84px));
+  }
+}

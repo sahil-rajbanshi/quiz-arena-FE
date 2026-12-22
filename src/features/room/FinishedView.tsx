@@ -8,7 +8,9 @@ import {
   Home,
   ListChecks,
   RefreshCw,
+  RotateCcw,
   Sparkles,
+  Trash2,
   Trophy,
   UserX,
   Users,
@@ -54,6 +56,11 @@ interface FinishedViewProps {
   isHost: boolean;
   /** True when the finished room was opened directly (no live socket). */
   standalone?: boolean;
+  /** True for persistent rooms that can be reopened for another round or stopped. */
+  persistent?: boolean;
+  reopening?: boolean;
+  onReopen?: () => Promise<void>;
+  onStopRoom?: () => void;
 }
 
 function summaryFromResults(results: GameResults): FinishedSummary {
@@ -276,7 +283,17 @@ function ReviewQuestionCard({ question }: { question: ReviewQuestion }) {
 
 /* ------------------------------ Main view -------------------------------- */
 
-export function FinishedView({ code, summary, youId, isHost, standalone = false }: FinishedViewProps) {
+export function FinishedView({
+  code,
+  summary,
+  youId,
+  isHost,
+  standalone = false,
+  persistent = false,
+  reopening = false,
+  onReopen,
+  onStopRoom,
+}: FinishedViewProps) {
   const { refreshProfile } = useAuth();
   const toast = useToast();
 
@@ -388,7 +405,10 @@ export function FinishedView({ code, summary, youId, isHost, standalone = false 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSummary]);
 
-  const reviewWanted = tab === 'review' && !isHost && Boolean(activeSummary);
+  const canReviewSelf =
+    !isHost ||
+    Boolean(activeSummary && youId && activeSummary.leaderboard.some((entry) => entry.userId === youId));
+  const reviewWanted = tab === 'review' && canReviewSelf && Boolean(activeSummary);
   useEffect(() => {
     if (!reviewWanted || review) return;
     let cancelled = false;
@@ -516,9 +536,8 @@ export function FinishedView({ code, summary, youId, isHost, standalone = false 
 
   const tabs: { id: FinishedTab; label: string; icon: typeof Trophy }[] = [
     { id: 'board', label: 'Leaderboard', icon: Trophy },
-    isHost
-      ? { id: 'all', label: 'All answers', icon: ClipboardList }
-      : { id: 'review', label: 'Your answers', icon: ListChecks },
+    ...(canReviewSelf ? [{ id: 'review' as FinishedTab, label: 'Your answers', icon: ListChecks }] : []),
+    ...(isHost ? [{ id: 'all' as FinishedTab, label: 'All answers', icon: ClipboardList }] : []),
   ];
 
   const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -628,9 +647,31 @@ export function FinishedView({ code, summary, youId, isHost, standalone = false 
               <h2>Keep the night going</h2>
               <p>Build your own quiz in minutes — or find one the community already loves.</p>
               <div className="finished-cta__actions">
+                {isHost && persistent && onReopen && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-block"
+                    onClick={() => void onReopen()}
+                    disabled={reopening}
+                  >
+                    {reopening ? <Spinner size={16} /> : <RotateCcw size={16} aria-hidden="true" />}
+                    {reopening ? 'Reopening…' : 'Play again in this room'}
+                  </button>
+                )}
+                {isHost && persistent && onStopRoom && (
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-block"
+                    onClick={onStopRoom}
+                    disabled={reopening}
+                  >
+                    <Trash2 size={16} aria-hidden="true" />
+                    Stop room
+                  </button>
+                )}
                 <Link
                   to={isHost || !youId ? '/quizzes/new' : '/quizzes'}
-                  className="btn btn-primary btn-block"
+                  className={`btn ${isHost && persistent && onReopen ? 'btn-secondary' : 'btn-primary'} btn-block`}
                 >
                   {isHost || !youId ? 'Create a quiz' : 'Play another quiz'}
                 </Link>
@@ -649,7 +690,7 @@ export function FinishedView({ code, summary, youId, isHost, standalone = false 
         </div>
       )}
 
-      {tab === 'review' && !isHost && (
+      {tab === 'review' && canReviewSelf && (
         <div
           className="finished-panel"
           role="tabpanel"

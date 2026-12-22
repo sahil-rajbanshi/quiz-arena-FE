@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Eye,
+  Gamepad2,
   Info,
   Link2,
   LogOut,
@@ -19,13 +21,14 @@ import { Spinner } from '../../components/ui/Spinner';
 import { useToast } from '../../context/ToastContext';
 import { describeError } from '../../lib/errors';
 import { cancelAnimation, enter, scramble } from '../../lib/motion';
-import type { AckResponse, GameStartData } from '../../types/socket';
+import type { AckResponse, GameStartData, HostPlayData } from '../../types/socket';
 import type { RoomGameState } from './roomReducer';
 import { InvitePanel } from './InvitePanel';
 
 interface LobbyViewProps {
   state: RoomGameState;
   startGame: () => Promise<AckResponse<GameStartData>>;
+  setHostPlay?: (playing: boolean) => Promise<AckResponse<HostPlayData>>;
   /** Cancels the room over REST and navigates away on success. Throws on failure. */
   onCancelRoom: () => Promise<void>;
   /** Emits room:leave and navigates away. Throws on failure. */
@@ -55,9 +58,16 @@ function startErrorMessage(code: string, message: string): string {
   }
 }
 
-export function LobbyView({ state, startGame, onCancelRoom, onLeaveRoom }: LobbyViewProps) {
+export function LobbyView({
+  state,
+  startGame,
+  setHostPlay,
+  onCancelRoom,
+  onLeaveRoom,
+}: LobbyViewProps) {
   const toast = useToast();
   const [starting, setStarting] = useState(false);
+  const [togglingPlay, setTogglingPlay] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -141,6 +151,30 @@ export function LobbyView({ state, startGame, onCancelRoom, onLeaveRoom }: Lobby
     }
   };
 
+  const handleToggleHostPlay = async () => {
+    if (!setHostPlay || togglingPlay) return;
+    setTogglingPlay(true);
+    try {
+      const nextPlaying = !isHostPlayer;
+      const result = await setHostPlay(nextPlaying);
+      if (result.ok) {
+        toast.info(
+          result.data.playing
+            ? 'You joined the player roster for this round.'
+            : 'Switched back to observer mode.',
+        );
+      } else {
+        toast.error(
+          result.error.code === 'ROOM_FULL'
+            ? 'The room is full — raise max players or ask someone to leave first.'
+            : result.error.message || 'Could not update host play mode.',
+        );
+      }
+    } finally {
+      if (mountedRef.current) setTogglingPlay(false);
+    }
+  };
+
   const handleLeave = async () => {
     if (leaving) return;
     setLeaving(true);
@@ -220,6 +254,23 @@ export function LobbyView({ state, startGame, onCancelRoom, onLeaveRoom }: Lobby
                   ? 'At least one player must join before you can start.'
                   : 'Every screen switches to the first question at once.'}
               </p>
+              {setHostPlay && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm btn-block"
+                  onClick={() => void handleToggleHostPlay()}
+                  disabled={togglingPlay || starting}
+                >
+                  {togglingPlay ? (
+                    <Spinner size={15} />
+                  ) : isHostPlayer ? (
+                    <Eye size={15} aria-hidden="true" />
+                  ) : (
+                    <Gamepad2 size={15} aria-hidden="true" />
+                  )}
+                  {isHostPlayer ? 'Switch to watching' : 'Play in this room'}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-ghost btn-sm lobby-banner__cancel"
@@ -227,7 +278,7 @@ export function LobbyView({ state, startGame, onCancelRoom, onLeaveRoom }: Lobby
                 disabled={cancelling}
               >
                 <Trash2 size={15} aria-hidden="true" />
-                Cancel room
+                {state.persistent ? 'Stop room' : 'Cancel room'}
               </button>
             </>
           ) : (

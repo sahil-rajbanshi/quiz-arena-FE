@@ -14,6 +14,7 @@ import {
   Hash,
   LogIn,
   LogOut,
+  MessageSquare,
   RefreshCw,
   SearchX,
   Trash2,
@@ -36,8 +37,11 @@ import { FinishedView } from './FinishedView';
 import { InterludeView } from './InterludeView';
 import { LobbyView } from './LobbyView';
 import { QuestionView } from './QuestionView';
+import { RoomChatPanel } from './RoomChatPanel';
+import { ExtendRoomModal, RoomTimeChip } from './RoomTimeControl';
 import {
   ClosedView,
+  ExpiredView,
   JoinErrorView,
   JoinGate,
   RoomLoading,
@@ -81,6 +85,12 @@ export function RoomPage() {
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [topBusy, setTopBusy] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [extendOpen, setExtendOpen] = useState(false);
+  const [extending, setExtending] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const seenMessagesRef = useRef(0);
 
   const joinedFlagKey = `quiz-arena.joined.${code}`;
   const hasJoinedFlag = useMemo(() => {
@@ -97,6 +107,12 @@ export function RoomPage() {
     setConfirmLeave(false);
     setConfirmCancel(false);
     setTopBusy(false);
+    setChatOpen(false);
+    setUnreadCount(0);
+    setExtendOpen(false);
+    setExtending(false);
+    setReopening(false);
+    seenMessagesRef.current = 0;
   }, [code]);
 
   const inviteStatus = preview?.inviteStatus ?? 'none';
@@ -106,6 +122,10 @@ export function RoomPage() {
     preview &&
       isAuthenticated &&
       (preview.status === 'active' ||
+        (preview.status === 'expired' && preview.host.id === user?.id) ||
+        (preview.persistent &&
+          preview.status === 'finished' &&
+          (preview.host.id === user?.id || hasJoinedFlag)) ||
         (preview.status === 'lobby' &&
           (preview.host.id === user?.id || preview.inviteStatus === 'valid' || hasJoinedFlag))),
   );
@@ -122,6 +142,12 @@ export function RoomPage() {
     leave,
     startGame,
     submitAnswer,
+    setHostPlay,
+    extendRoom,
+    reopenRoom,
+    stopRoom,
+    sendChatMessage,
+    loadChatHistory,
   } = useRoomSocket({ code, inviteToken: effectiveToken, active: shouldConnect });
 
   useDocumentTitle(
@@ -145,17 +171,39 @@ export function RoomPage() {
     }
   }, [joinState, joinedFlagKey]);
 
-  // If a join fails because the room moved on (started, finished, cancelled),
-  // refresh the preview so the page can switch to the finished / closed view.
+  // If a join fails because the room moved on (started, finished, expired, cancelled),
+  // refresh the preview so the page can switch to the matching view.
   useEffect(() => {
     if (
       joinState === 'error' &&
       joinError &&
-      (joinError.code === 'ROOM_NOT_JOINABLE' || joinError.code === 'ROOM_NOT_FOUND')
+      (joinError.code === 'ROOM_NOT_JOINABLE' ||
+        joinError.code === 'ROOM_TIME_EXPIRED' ||
+        joinError.code === 'ROOM_NOT_FOUND')
     ) {
       previewReload();
     }
   }, [joinState, joinError, previewReload]);
+
+  // Track unread chat messages while the drawer is closed.
+  useEffect(() => {
+    if (chatOpen) {
+      setUnreadCount(0);
+      seenMessagesRef.current = state.messages.length;
+      return;
+    }
+    if (state.messages.length > seenMessagesRef.current) {
+      setUnreadCount((count) => count + (state.messages.length - seenMessagesRef.current));
+      seenMessagesRef.current = state.messages.length;
+    }
+  }, [chatOpen, state.messages.length]);
+
+  useEffect(() => {
+    if (state.phase === 'closed') {
+      setChatOpen(false);
+      setExtendOpen(false);
+    }
+  }, [state.phase]);
 
   // Reconnect feedback: the hook rejoins automatically after every reconnect.
   const joinedBeforeRef = useRef(false);
@@ -221,15 +269,78 @@ export function RoomPage() {
   }, [joinedFlagKey, leave, navigate, toast]);
 
   const cancelRoom = useCallback(async () => {
-    await roomsApi.cancel(code);
+    if (state.persistent && connection === 'connected') {
+      const result = await stopRoom();
+      if (!result.ok) {
+        await roomsApi.cancel(code);
+      }
+    } else {
+      await roomsApi.cancel(code);
+    }
     try {
       sessionStorage.removeItem(joinedFlagKey);
     } catch {
       // ignore
     }
-    toast.success('Room cancelled.');
+    toast.success(state.persistent ? 'Room stopped.' : 'Room cancelled.');
     navigate('/');
-  }, [code, joinedFlagKey, navigate, toast]);
+  }, [code, connection, joinedFlagKey, navigate, state.persistent, stopRoom, toast]);
+
+  const handleExtendTime = useCallback(
+    async (addMinutes: number): Promise<string | null> => {
+      setExtending(true);
+      try {
+        if (shouldConnect && connection === 'connected') {
+          const result = await extendRoom(addMinutes);
+          if (result.ok) {
+            toast.success(`Added ${addMinutes} min to the room time limit.`);
+            return null;
+          }
+          return result.error.message || 'Could not extend room time.';
+        }
+        const { extended } = await roomsApi.extend(code, addMinutes);
+        dispatch({ type: 'ROOM_EXTENDED', payload: extended, receivedAt: Date.now() });
+        previewReload();
+        toast.success(`Added ${addMinutes} min to the room time limit.`);
+        return null;
+      } catch (error) {
+        return describeError(error);
+      } finally {
+        setExtending(false);
+      }
+    },
+    [code, connection, dispatch, extendRoom, previewReload, shouldConnect, toast],
+  );
+
+  const handleQuickExtend = useCallback(
+    async (addMinutes: number) => {
+      const errorMessage = await handleExtendTime(addMinutes);
+      if (errorMessage) toast.error(errorMessage);
+    },
+    [handleExtendTime, toast],
+  );
+
+  const handleReopenRoom = useCallback(async () => {
+    if (reopening) return;
+    setReopening(true);
+    try {
+      if (shouldConnect && connection === 'connected') {
+        const result = await reopenRoom();
+        if (!result.ok) {
+          toast.error(result.error.message || 'Could not reopen the room.');
+          return;
+        }
+      } else {
+        await roomsApi.reopen(code);
+        previewReload();
+      }
+      toast.success('Room reopened — ready for the next round!');
+    } catch (error) {
+      toast.error(describeError(error));
+    } finally {
+      setReopening(false);
+    }
+  }, [code, connection, previewReload, reopenRoom, reopening, shouldConnect, toast]);
 
   const handleTopLeave = async () => {
     if (topBusy) return;
@@ -266,6 +377,14 @@ export function RoomPage() {
     state.synced &&
     (state.phase === 'question' || state.phase === 'interlude');
   const isParticipant = state.players.some((player) => player.userId === state.you.id);
+  const canUseChat =
+    shouldConnect && state.synced && joinState === 'joined' && state.phase !== 'closed';
+  const roomIsPersistent = state.synced ? state.persistent : Boolean(preview?.persistent);
+  const roomExpiresAt = state.synced ? state.roomExpiresAt : (preview?.roomExpiresAt ?? null);
+  const canExtend = state.synced
+    ? state.canExtend
+    : Boolean(preview?.host.id === user?.id && preview?.status !== 'cancelled' && (preview?.persistent || preview?.status !== 'finished'));
+  const chatDisabled = state.phase === 'expired' || state.phase === 'closed';
   const roomTitle = preview?.quiz.title ?? (state.quizTitle || null);
   const showRole =
     shouldConnect && state.synced && joinState === 'joined' && state.phase !== 'closed';
@@ -368,11 +487,28 @@ export function RoomPage() {
           summary={state.finished}
           youId={state.you.id || user?.id || null}
           isHost={state.you.isHost}
+          persistent={state.persistent}
+          reopening={reopening}
+          onReopen={handleReopenRoom}
+          onStopRoom={() => setConfirmCancel(true)}
+        />
+      );
+    } else if (state.synced && state.phase === 'expired') {
+      content = (
+        <ExpiredView
+          code={code}
+          isHost={state.you.isHost}
+          extending={extending}
+          onExtend={(minutes) => void handleQuickExtend(minutes)}
+          onOpenCustomExtend={() => setExtendOpen(true)}
+          onStopRoom={() => setConfirmCancel(true)}
         />
       );
     } else if (state.synced && state.phase === 'closed') {
       content = <ClosedView reason={state.closed?.reason ?? 'cancelled'} />;
-    } else if (preview.status === 'finished') {
+    } else if (preview.status === 'expired' && preview.host.id !== user?.id) {
+      content = <ExpiredView code={code} isHost={false} />;
+    } else if (preview.status === 'finished' && !autoJoin) {
       if (!isAuthenticated || !user) {
         content = (
           <RoomMessage
@@ -404,6 +540,10 @@ export function RoomPage() {
             youId={user.id}
             isHost={preview.host.id === user.id}
             standalone
+            persistent={Boolean(preview.persistent)}
+            reopening={reopening}
+            onReopen={handleReopenRoom}
+            onStopRoom={() => setConfirmCancel(true)}
           />
         );
       }
@@ -446,6 +586,7 @@ export function RoomPage() {
             <LobbyView
               state={state}
               startGame={startGame}
+              setHostPlay={setHostPlay}
               onCancelRoom={cancelRoom}
               onLeaveRoom={leaveRoom}
             />
@@ -474,9 +615,25 @@ export function RoomPage() {
               summary={state.finished}
               youId={state.you.id || user?.id || null}
               isHost={state.you.isHost}
+              persistent={state.persistent}
+              reopening={reopening}
+              onReopen={handleReopenRoom}
+              onStopRoom={() => setConfirmCancel(true)}
             />
           ) : (
             <RoomLoading label="Tallying final scores…" />
+          );
+          break;
+        case 'expired':
+          content = (
+            <ExpiredView
+              code={code}
+              isHost={state.you.isHost}
+              extending={extending}
+              onExtend={(minutes) => void handleQuickExtend(minutes)}
+              onOpenCustomExtend={() => setExtendOpen(true)}
+              onStopRoom={() => setConfirmCancel(true)}
+            />
           );
           break;
         case 'closed':
@@ -540,22 +697,56 @@ export function RoomPage() {
                 />
               </span>
             )}
+            {roomIsPersistent && state.phase !== 'closed' && (
+              <RoomTimeChip
+                persistent={roomIsPersistent}
+                roomExpiresAt={roomExpiresAt}
+                clockOffsetMs={state.clockOffsetMs}
+                canExtend={canExtend}
+                onExtendClick={() => setExtendOpen(true)}
+              />
+            )}
+            {canUseChat && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm room__chat-btn"
+                onClick={() => setChatOpen((open) => !open)}
+                aria-label="Toggle room chat"
+                aria-expanded={chatOpen}
+              >
+                <MessageSquare size={15} aria-hidden="true" />
+                <span className="room__action-long" aria-hidden="true">
+                  Chat
+                </span>
+                {unreadCount > 0 && (
+                  <span className="room__chat-badge" aria-label={`${unreadCount} unread messages`}>
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </button>
+            )}
             {shouldConnect &&
               state.synced &&
               joinState === 'joined' &&
               state.phase !== 'closed' && (
                 <span
                   className={`conn-pill conn-pill--${
-                    connection !== 'connected' ? 'retry' : state.phase === 'finished' ? 'done' : 'live'
+                    connection !== 'connected' || state.phase === 'expired'
+                      ? 'retry'
+                      : state.phase === 'finished'
+                        ? 'done'
+                        : 'live'
                   }`}
                   role="status"
                 >
                   <span className="conn-pill__dot" aria-hidden="true" />
                   {connection !== 'connected'
                     ? 'Reconnecting…'
-                    : state.phase === 'finished'
-                      ? 'Finished'
-                      : 'Live'}
+                    : state.phase === 'expired'
+                      ? 'Time up'
+                      : state.phase === 'finished'
+                        ? 'Finished'
+                        : 'Live'}
                 </span>
               )}
             {isLivePhase &&
@@ -605,6 +796,36 @@ export function RoomPage() {
         )}
 
       <main className="room__body">{content}</main>
+
+      {canUseChat && (
+        <RoomChatPanel
+          open={chatOpen}
+          onClose={() => setChatOpen(false)}
+          messages={state.messages}
+          loaded={state.chatLoaded}
+          hasMore={state.chatHasMore}
+          nextCursor={state.chatNextCursor}
+          youId={state.you.id || user?.id || ''}
+          disabled={chatDisabled || connection !== 'connected'}
+          disabledReason={
+            state.phase === 'expired'
+              ? 'Room time limit reached — chat resumes when the host adds time.'
+              : connection !== 'connected'
+                ? 'Reconnecting to chat…'
+                : undefined
+          }
+          dispatch={dispatch}
+          sendMessage={sendChatMessage}
+          loadHistory={loadChatHistory}
+        />
+      )}
+
+      <ExtendRoomModal
+        open={extendOpen}
+        expired={state.phase === 'expired' || preview?.status === 'expired'}
+        onClose={() => setExtendOpen(false)}
+        onExtend={handleExtendTime}
+      />
 
       <ConfirmDialog
         open={confirmLeave}

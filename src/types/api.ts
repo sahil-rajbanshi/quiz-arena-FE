@@ -138,7 +138,7 @@ export interface Paginated<T> {
 
 /* ----------------------------------- Rooms ---------------------------------- */
 
-export type RoomStatus = 'lobby' | 'active' | 'finished' | 'cancelled';
+export type RoomStatus = 'lobby' | 'active' | 'finished' | 'cancelled' | 'expired';
 export type InviteStatus = 'none' | 'valid' | 'expired' | 'invalid';
 
 export interface CreateRoomInput {
@@ -146,6 +146,9 @@ export interface CreateRoomInput {
   inviteTtlMin?: number;
   maxPlayers?: number;
   interludeSec?: number;
+  hostPlays?: boolean;
+  persistent?: boolean;
+  roomTimeLimitMin?: number | null;
 }
 
 export interface CreatedRoom {
@@ -155,7 +158,15 @@ export interface CreatedRoom {
     quizId: string;
     quizTitle: string;
     hostId: string;
-    settings: { maxPlayers: number; interludeSec: number; inviteTtlMin: number };
+    persistent?: boolean;
+    roomExpiresAt?: string | null;
+    settings: {
+      maxPlayers: number;
+      interludeSec: number;
+      inviteTtlMin: number;
+      hostPlays?: boolean;
+      roomTimeLimitMin?: number | null;
+    };
   };
   invite: {
     link: string;
@@ -172,7 +183,32 @@ export interface RoomPreview {
   players: { count: number; max: number };
   joinable: boolean;
   inviteStatus: InviteStatus;
+  persistent?: boolean;
+  roomExpiresAt?: string | null;
+  timeExpired?: boolean;
   createdAt: string;
+}
+
+export interface ExtendRoomResponse {
+  room: import('./socket').RoomUpdatedEvent;
+  extended: import('./socket').RoomExtendedEvent;
+}
+
+export interface ChatMessage {
+  id: string;
+  code: string;
+  senderId: string;
+  username: string;
+  isHost: boolean;
+  text: string;
+  createdAt: string;
+}
+
+export interface ChatHistoryResponse {
+  items: ChatMessage[];
+  limit: number;
+  hasMore: boolean;
+  nextCursor: string | null;
 }
 
 export interface HostInvite {

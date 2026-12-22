@@ -7,8 +7,10 @@ import {
   DoorOpen,
   ListChecks,
   LogIn,
+  Plus,
   RefreshCw,
   TimerOff,
+  Trash2,
   UserPlus,
   UserRound,
   Users,
@@ -82,6 +84,7 @@ const STATUS_LABELS: Record<RoomPreview['status'], string> = {
   active: 'Game in progress',
   finished: 'Finished',
   cancelled: 'Cancelled',
+  expired: 'Time limit reached',
 };
 
 /**
@@ -249,6 +252,12 @@ function joinErrorCopy(code: string, fallback: string): JoinErrorCopy {
         title: 'This room isn’t accepting players',
         message: 'The game may already be in progress or has finished. Join the next one — or host your own quiz.',
       };
+    case 'ROOM_TIME_EXPIRED':
+      return {
+        tone: 'warning',
+        title: 'Room time limit reached',
+        message: 'Ask the host to add more time to reopen this room.',
+      };
     case 'INVITE_EXPIRED':
       return {
         tone: 'warning',
@@ -372,6 +381,104 @@ export function ClosedView({ reason }: { reason: string }) {
             Back home
           </Link>
         </>
+      }
+    />
+  );
+}
+
+/* ------------------------------ Expired room ------------------------------ */
+
+interface ExpiredViewProps {
+  code: string;
+  isHost: boolean;
+  extending?: boolean;
+  onExtend?: (addMinutes: number) => void;
+  onOpenCustomExtend?: () => void;
+  onStopRoom?: () => void;
+}
+
+export function ExpiredView({
+  code,
+  isHost,
+  extending = false,
+  onExtend,
+  onOpenCustomExtend,
+  onStopRoom,
+}: ExpiredViewProps) {
+  return (
+    <RoomMessage
+      tone="warning"
+      icon={<TimerOff size={28} aria-hidden="true" />}
+      title="Room time limit reached"
+      subtitle={
+        isHost
+          ? `Room ${code} is paused. Add more time to keep using it, or stop the room to close it permanently.`
+          : `Room ${code} has reached its time limit. Stay on this page — if the host adds more time, you’ll be back in automatically.`
+      }
+      actions={
+        isHost ? (
+          <>
+            {onExtend && (
+              <div className="expired-extend-row">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => onExtend(15)}
+                  disabled={extending}
+                >
+                  {extending ? <Spinner size={16} /> : <Plus size={16} aria-hidden="true" />}
+                  +15 min
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => onExtend(30)}
+                  disabled={extending}
+                >
+                  +30 min
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => onExtend(60)}
+                  disabled={extending}
+                >
+                  +1 hour
+                </button>
+                {onOpenCustomExtend && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={onOpenCustomExtend}
+                    disabled={extending}
+                  >
+                    Custom…
+                  </button>
+                )}
+              </div>
+            )}
+            {onStopRoom && (
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={onStopRoom}
+                disabled={extending}
+              >
+                <Trash2 size={16} aria-hidden="true" />
+                Stop room
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            <Link to="/quizzes" className="btn btn-primary btn-lg">
+              Browse quizzes
+            </Link>
+            <Link to="/" className="btn btn-secondary btn-lg">
+              Back home
+            </Link>
+          </>
+        )
       }
     />
   );
