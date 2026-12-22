@@ -218,6 +218,7 @@ describe('roomReducer — snapshots and reconnects', () => {
     expect(state.phase).toBe('interlude');
     expect(state.question).toBeNull();
     expect(state.lastResult).toBeNull();
+    expect(state.lastOptions).toEqual(['Earth', 'Saturn', 'Mars', 'Venus']);
     expect(state.interlude).toEqual({ index: 0, total: 2, endsAtMs: null, isFinal: false });
   });
 
@@ -420,6 +421,7 @@ describe('roomReducer — live events', () => {
     expect(state.answered).toBe(false);
     expect(state.selectedIndex).toBeNull();
     expect(state.lastResult).toEqual(end);
+    expect(state.lastOptions).toEqual(['Earth', 'Saturn', 'Mars', 'Venus']);
     expect(state.interlude).toEqual({
       index: 0,
       total: 2,

@@ -9,8 +9,25 @@
 }
 
 .app__main {
+  position: relative;
+  z-index: 1;
   flex: 1;
   min-width: 0;
+}
+
+.page-enter {
+  animation: pageEnter 460ms var(--ease-out) both;
+}
+
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .app--room {
@@ -25,10 +42,35 @@
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(8, 8, 26, 0.78);
+  background: rgba(8, 8, 26, 0.74);
   border-bottom: 1px solid var(--border-soft);
   backdrop-filter: blur(16px) saturate(140%);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
+  transition:
+    background var(--t-med) ease,
+    border-color var(--t-med) ease,
+    box-shadow var(--t-med) ease;
+}
+
+.nav.is-scrolled {
+  background: rgba(8, 8, 26, 0.9);
+  border-bottom-color: var(--border);
+  box-shadow: 0 18px 36px -28px rgba(0, 0, 0, 0.95);
+}
+
+.nav__progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--grad-brand);
+  box-shadow: 0 0 12px rgba(124, 108, 255, 0.7);
+  transform: scaleX(var(--scroll-progress, 0));
+  transform-origin: 0 50%;
+  transition: transform 90ms linear;
+  pointer-events: none;
+  will-change: transform;
 }
 
 .nav__inner {
@@ -262,9 +304,13 @@
 /* --------------------------------- Footer --------------------------------- */
 
 .footer {
+  position: relative;
+  z-index: 1;
   margin-top: auto;
   border-top: 1px solid var(--border-soft);
   background: rgba(7, 7, 22, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .footer__inner {

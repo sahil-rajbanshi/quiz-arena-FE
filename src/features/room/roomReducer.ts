@@ -69,6 +69,8 @@ export interface RoomGameState {
   selectedIndex: number | null;
   answerCount: AnswerCountEvent | null;
   lastResult: QuestionEndEvent | null;
+  /** Options of the question just revealed, kept for the result cards. */
+  lastOptions: string[] | null;
   interlude: InterludeState | null;
   finished: FinishedSummary | null;
   closed: RoomClosedEvent | null;
@@ -109,6 +111,7 @@ export function createInitialRoomState(code = ''): RoomGameState {
     selectedIndex: null,
     answerCount: null,
     lastResult: null,
+    lastOptions: null,
     interlude: null,
     finished: null,
     closed: null,
@@ -181,6 +184,7 @@ function applyRoomState(
       selectedIndex: null,
       answerCount: null,
       lastResult: null,
+      lastOptions: null,
       interlude: null,
       finished: null,
     };
@@ -212,6 +216,7 @@ function applyRoomState(
         selectedIndex: sameQuestion ? prev.selectedIndex : null,
         answerCount: sameQuestion ? prev.answerCount : null,
         lastResult: null,
+        lastOptions: null,
         interlude: null,
         finished: null,
       };
@@ -229,6 +234,7 @@ function applyRoomState(
         selectedIndex: null,
         answerCount: null,
         lastResult: prev.lastResult?.index === current.index ? prev.lastResult : null,
+        lastOptions: current.options,
         interlude:
           prev.interlude?.index === current.index
             ? prev.interlude
@@ -253,6 +259,7 @@ function applyRoomState(
       selectedIndex: null,
       answerCount: null,
       lastResult: null,
+      lastOptions: null,
       interlude: { index: -1, total: total ?? 0, endsAtMs: null, isFinal: false },
       finished: null,
     };
@@ -270,6 +277,7 @@ function applyRoomState(
       selectedIndex: null,
       answerCount: null,
       lastResult: null,
+      lastOptions: null,
       interlude: null,
       finished: {
         code: payload.code,
@@ -291,6 +299,7 @@ function applyRoomState(
     selectedIndex: null,
     answerCount: null,
     lastResult: null,
+    lastOptions: null,
     interlude: null,
     finished: null,
     closed: { code: payload.code, reason: 'cancelled' },
@@ -355,6 +364,7 @@ export function roomReducer(state: RoomGameState, action: RoomAction): RoomGameS
         selectedIndex: null,
         answerCount: null,
         lastResult: null,
+        lastOptions: null,
         interlude: { index: -1, total: payload.totalQuestions, endsAtMs: null, isFinal: false },
         finished: null,
         closed: null,
@@ -386,6 +396,7 @@ export function roomReducer(state: RoomGameState, action: RoomAction): RoomGameS
         selectedIndex: null,
         answerCount: null,
         lastResult: null,
+        lastOptions: null,
         interlude: null,
         finished: null,
         you: { ...state.you, answeredCurrent: false },
@@ -416,6 +427,7 @@ export function roomReducer(state: RoomGameState, action: RoomAction): RoomGameS
         selectedIndex: null,
         answerCount: null,
         lastResult: payload,
+        lastOptions: state.question?.index === payload.index ? state.question.options : null,
         interlude: {
           index: payload.index,
           total: payload.total,
@@ -446,6 +458,7 @@ export function roomReducer(state: RoomGameState, action: RoomAction): RoomGameS
         selectedIndex: null,
         answerCount: null,
         lastResult: null,
+        lastOptions: null,
         interlude: null,
         leaderboard: payload.leaderboard,
         players: mergeScores(state.players, payload.leaderboard),
@@ -478,6 +491,7 @@ export function roomReducer(state: RoomGameState, action: RoomAction): RoomGameS
         selectedIndex: null,
         answerCount: null,
         lastResult: null,
+        lastOptions: null,
         interlude: null,
       };
 

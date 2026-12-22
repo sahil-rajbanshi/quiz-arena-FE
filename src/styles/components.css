@@ -24,6 +24,14 @@
   border-radius: 10px;
   filter: drop-shadow(0 6px 14px rgba(124, 108, 255, 0.45));
   flex: none;
+  transition:
+    transform 0.5s var(--ease-out),
+    filter 0.4s ease;
+}
+
+.logo:hover .logo-mark {
+  transform: rotate(-9deg) scale(1.07);
+  filter: drop-shadow(0 8px 20px rgba(255, 107, 181, 0.55));
 }
 
 .logo__word span {

@@ -9,6 +9,8 @@ import {
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  Eye,
+  Gamepad2,
   Hash,
   LogIn,
   LogOut,
@@ -16,6 +18,7 @@ import {
   SearchX,
   Trash2,
   Trophy,
+  User,
 } from 'lucide-react';
 import { roomsApi } from '../../api/client';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
@@ -27,6 +30,7 @@ import { useToast } from '../../context/ToastContext';
 import { useAsyncData } from '../../hooks/useAsyncData';
 import { useDocumentTitle } from '../../hooks/useDocumentTitle';
 import { describeError, isApiError } from '../../lib/errors';
+import { pop } from '../../lib/motion';
 import { normalizeRoomCode, ROOM_CODE_PATTERN } from '../../lib/validation';
 import { FinishedView } from './FinishedView';
 import { InterludeView } from './InterludeView';
@@ -173,6 +177,7 @@ export function RoomPage() {
 
   // Host transfers (grace timer expired / host left / new host promoted).
   const prevHostRef = useRef<string | null>(null);
+  const rolePillRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!state.synced) {
       prevHostRef.current = null;
@@ -180,9 +185,21 @@ export function RoomPage() {
     }
     const prev = prevHostRef.current;
     if (prev && prev !== state.hostId) {
-      if (state.hostId === state.you.id) toast.info('You’re now the host of this room.');
-      else if (prev === state.you.id) toast.info('Host was transferred to another player.');
-      else toast.info('The host has changed.');
+      if (state.hostId === state.you.id) {
+        toast.info('You’re now the host of this room.');
+        // Make the freshly unlocked host controls easy to spot.
+        pop(rolePillRef.current, { scaleFrom: 1.16, duration: 540, ease: 'outBack' });
+        pop(document.querySelector<HTMLElement>('.room__top-action--danger'), {
+          scaleFrom: 1.12,
+          duration: 540,
+          delay: 90,
+          ease: 'outBack',
+        });
+      } else if (prev === state.you.id) {
+        toast.info('Host was transferred to another player.');
+      } else {
+        toast.info('The host has changed.');
+      }
     }
     prevHostRef.current = state.hostId;
   }, [state.synced, state.hostId, state.you.id, toast]);
@@ -250,6 +267,32 @@ export function RoomPage() {
     (state.phase === 'question' || state.phase === 'interlude');
   const isParticipant = state.players.some((player) => player.userId === state.you.id);
   const roomTitle = preview?.quiz.title ?? (state.quizTitle || null);
+  const showRole =
+    shouldConnect && state.synced && joinState === 'joined' && state.phase !== 'closed';
+  const role = state.you.isHost
+    ? isParticipant
+      ? {
+          kind: 'host-playing',
+          label: 'Host · playing',
+          shortLabel: 'Host',
+          icon: Gamepad2,
+          title: 'You’re hosting and playing — you’ll answer on this screen like everyone else.',
+        }
+      : {
+          kind: 'host-watching',
+          label: 'Host · watching',
+          shortLabel: 'Host',
+          icon: Eye,
+          title: 'You’re the host — you’ll watch the game live and never appear on the leaderboard.',
+        }
+    : {
+        kind: 'player',
+        label: 'Player',
+        shortLabel: 'Player',
+        icon: User,
+        title: 'You’re playing — your answers count on the leaderboard.',
+      };
+  const RoleIcon = role.icon;
 
   /* ------------------------------- Content ------------------------------- */
 
@@ -468,6 +511,22 @@ export function RoomPage() {
           </div>
 
           <div className="room__top-right">
+            {showRole && (
+              <span
+                ref={rolePillRef}
+                className={`room__role room__role--${role.kind}`}
+                title={role.title}
+              >
+                <RoleIcon size={14} aria-hidden="true" />
+                <span className="sr-only">{role.label}</span>
+                <span className="room__role-label" aria-hidden="true">
+                  {role.label}
+                </span>
+                <span className="room__role-short" aria-hidden="true">
+                  {role.shortLabel}
+                </span>
+              </span>
+            )}
             {codeValid && (
               <span className="room__code-chip">
                 <span className="room__code-label">Code</span>
@@ -505,18 +564,30 @@ export function RoomPage() {
                   type="button"
                   className="btn btn-ghost btn-sm room__top-action room__top-action--danger"
                   onClick={() => setConfirmCancel(true)}
+                  aria-label="Cancel room"
                 >
                   <Trash2 size={15} aria-hidden="true" />
-                  Cancel room
+                  <span className="room__action-long" aria-hidden="true">
+                    Cancel room
+                  </span>
+                  <span className="room__action-short" aria-hidden="true">
+                    Cancel
+                  </span>
                 </button>
               ) : isParticipant ? (
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm room__top-action"
                   onClick={() => setConfirmLeave(true)}
+                  aria-label="Leave game"
                 >
                   <LogOut size={15} aria-hidden="true" />
-                  Leave game
+                  <span className="room__action-long" aria-hidden="true">
+                    Leave game
+                  </span>
+                  <span className="room__action-short" aria-hidden="true">
+                    Leave
+                  </span>
                 </button>
               ) : null)}
           </div>

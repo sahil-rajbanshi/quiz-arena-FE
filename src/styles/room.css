@@ -143,6 +143,49 @@
   background: var(--danger-soft);
 }
 
+.room__role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: rgba(148, 140, 255, 0.07);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
+
+.room__role svg {
+  flex: none;
+}
+
+.room__role--host-watching {
+  color: #d5cdff;
+  border-color: var(--primary-border);
+  background: var(--primary-soft);
+}
+
+.room__role--host-playing {
+  color: #ffd9ed;
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.room__role--player {
+  color: #a8e8fb;
+  border-color: var(--info-border);
+  background: var(--info-soft);
+}
+
+.room__role-short,
+.room__action-short {
+  display: none;
+}
+
 .room__banner {
   display: flex;
   align-items: center;
@@ -517,10 +560,11 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 16px;
-  padding: 5px 8px 5px 14px;
+  padding: 6px 8px 6px 16px;
   border-radius: 14px;
-  border: 1px solid var(--border-strong);
-  background: rgba(9, 9, 28, 0.62);
+  border: 1px solid var(--primary-border);
+  background: rgba(9, 9, 28, 0.78);
+  box-shadow: 0 16px 36px -24px rgba(124, 108, 255, 0.95);
 }
 
 .lobby-banner__code-label {
@@ -536,7 +580,7 @@
   border: 0;
   background: transparent;
   font-family: var(--font-display);
-  font-size: 1.16rem;
+  font-size: clamp(1.3rem, 2.4vw, 1.65rem);
   font-weight: 700;
   letter-spacing: 0.2em;
   color: #fff;
@@ -643,6 +687,10 @@
 .roster {
   display: grid;
   gap: 8px;
+  max-height: min(520px, 62vh);
+  overflow-y: auto;
+  padding-right: 4px;
+  overscroll-behavior: contain;
 }
 
 .roster__row {
@@ -1098,7 +1146,9 @@
   display: grid;
   gap: 18px;
   padding: 26px 28px 24px;
-  overflow: hidden;
+  /* clip (not hidden) keeps the top accent clipped without turning the card
+     into a scroll container, so the mobile action bar can stick to the viewport. */
+  overflow: clip;
 }
 
 .question-card::before {
@@ -1366,6 +1416,16 @@
   min-width: 220px;
 }
 
+.question-actions__choice {
+  min-width: 0;
+  max-width: 11ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  opacity: 0.92;
+}
+
 .question-card__offline {
   display: inline-flex;
   align-items: center;
@@ -1384,7 +1444,6 @@
   border-radius: 16px;
   border: 1px solid var(--success-border);
   background: rgba(61, 220, 151, 0.09);
-  animation: popIn 240ms var(--ease-out);
 }
 
 .answer-locked__icon {
@@ -1468,15 +1527,19 @@
 
 .host-watch__count strong {
   font-family: var(--font-display);
-  font-size: 1.6rem;
+  font-size: clamp(1.9rem, 4.2vw, 2.8rem);
   line-height: 1;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
 .host-watch__count span {
-  font-size: 0.86rem;
+  font-size: 0.95rem;
   color: var(--muted);
+}
+
+.host-watch .progress-bar {
+  height: 12px;
 }
 
 .progress-bar {
@@ -1645,6 +1708,19 @@
   color: var(--text-soft);
   white-space: normal;
   text-align: left;
+}
+
+.next-up--urgent {
+  border-color: var(--accent-border);
+  background: rgba(255, 107, 181, 0.1);
+}
+
+.next-up--urgent .next-up__time {
+  color: #ffd0e8;
+}
+
+.next-up--urgent .next-up__time small {
+  color: #ffb8dd;
 }
 
 .interlude-waiting {
@@ -1844,6 +1920,141 @@
 
 .reveal-table__empty {
   padding: 18px !important;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* Stacked result cards — replace the wide tables on phones (< 640px). */
+
+.result-cards {
+  display: none;
+}
+
+.result-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border-soft);
+  background: rgba(148, 140, 255, 0.045);
+}
+
+.result-card--correct {
+  border-left: 3px solid var(--success);
+}
+
+.result-card--wrong {
+  border-left: 3px solid var(--danger);
+}
+
+.result-card--missed {
+  border-left: 3px solid var(--warning);
+}
+
+.result-card.is-me {
+  border-color: var(--primary-border);
+  background: rgba(124, 108, 255, 0.11);
+}
+
+.result-card.is-me.result-card--correct {
+  border-left-color: var(--success);
+}
+
+.result-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.result-card__player {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.result-card__name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.result-card__body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.result-card__pick {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.result-card__pick-value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.result-card__pick-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.84rem;
+  line-height: 1.4;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+
+.result-card__stats {
+  display: flex;
+  gap: 14px;
+  flex: none;
+  text-align: right;
+}
+
+.result-card__stats > div {
+  display: grid;
+  gap: 2px;
+}
+
+.result-card__stats strong {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.result-card__stats .result-card__time {
+  font-family: var(--font-body);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.result-card__label {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.result-cards__empty {
+  display: none;
+  padding: 12px;
+  font-size: 0.86rem;
   text-align: center;
   color: var(--muted);
 }
@@ -2522,7 +2733,75 @@
   }
 }
 
+@media (max-width: 640px) {
+  .reveal-table-wrap--wide {
+    display: none;
+  }
+
+  .result-cards {
+    display: grid;
+    gap: 8px;
+  }
+
+  .result-cards__empty {
+    display: block;
+  }
+
+  .question-card {
+    padding: 18px 14px 14px;
+  }
+
+  .question-card__footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    margin: 2px -14px -14px;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: rgba(14, 14, 36, 0.94);
+    border-top: 1px solid var(--border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+
+  .question-actions__hint {
+    display: none;
+  }
+
+  .question-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .question-actions__submit.btn {
+    min-height: 50px;
+  }
+}
+
 @media (max-width: 600px) {
+  .room__role {
+    height: 28px;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 0.7rem;
+  }
+
+  .room__role-label {
+    display: none;
+  }
+
+  .room__role-short {
+    display: inline;
+  }
+
+  .room__action-long {
+    display: none;
+  }
+
+  .room__action-short {
+    display: inline;
+  }
+
   .room__top-title {
     display: none;
   }
@@ -2603,5 +2882,286 @@
 
   .room__top-inner {
     gap: 8px;
+  }
+}
+
+/* Narrow phones (360px): drop the secondary top-bar code chip so the role,
+   live status and leave/cancel controls never clip. The lobby banner and
+   invite panel still show the room code prominently. */
+@media (max-width: 420px) {
+  .room__code-chip {
+    display: none;
+  }
+
+  .room__top-right {
+    gap: 5px;
+  }
+
+  .room__role,
+  .conn-pill,
+  .room__top-action.btn {
+    padding-inline: 7px;
+  }
+}
+
+/* --------------------------- Motion flourishes ---------------------------- */
+
+/* Question progress: the live marker shimmers as time passes. */
+.progress-dots__dot.is-current {
+  animation: dotPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes dotPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 12px rgba(124, 108, 255, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 18px 2px rgba(255, 107, 181, 0.65);
+  }
+}
+
+/* Timer bar sheen travels along the draining fill. */
+.timer-bar__fill {
+  position: relative;
+  overflow: hidden;
+}
+
+.timer-bar__fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+  transform: translateX(-100%);
+  animation: timerSheen 1.6s linear infinite;
+  pointer-events: none;
+}
+
+.timer-bar__fill--done::after {
+  display: none;
+}
+
+@keyframes timerSheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Options: selected card breathes; letter and check respond to the pick. */
+.option-btn:not(:disabled):active {
+  transform: translateY(0) scale(0.985);
+}
+
+.option-btn__letter,
+.option-btn__check {
+  transition: transform 0.3s var(--ease-out);
+}
+
+.option-btn.is-selected:not(:disabled) {
+  animation: optionGlow 1.8s ease-in-out infinite;
+}
+
+.option-btn.is-selected .option-btn__letter {
+  transform: scale(1.1);
+}
+
+.option-btn.is-chosen .option-btn__check {
+  animation: checkPop 0.45s var(--ease-out) both;
+}
+
+@keyframes optionGlow {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 0 0 1px var(--primary-bright),
+      0 16px 34px -18px rgba(124, 108, 255, 0.85);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1px var(--primary-bright),
+      0 16px 40px -14px rgba(124, 108, 255, 1),
+      0 0 0 4px rgba(124, 108, 255, 0.12);
+  }
+}
+
+@keyframes checkPop {
+  from {
+    transform: scale(0.2) rotate(-30deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* Time's up: a pair of soft red flashes on the question card. */
+.question-view.is-timeup .question-card {
+  animation: timeupFlash 0.85s ease-out 2;
+}
+
+@keyframes timeupFlash {
+  0%,
+  100% {
+    box-shadow: var(--shadow-card);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(255, 93, 122, 0.55),
+      0 0 46px -10px rgba(255, 93, 122, 0.5);
+  }
+}
+
+/* Locked-in confirmation pings outward once while waiting for others. */
+.answer-locked__icon {
+  position: relative;
+}
+
+.answer-locked__icon::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid currentColor;
+  animation: lockedPing 1.9s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes lockedPing {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70%,
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+/* Interlude: a light sweep crosses a correct-answer card. */
+.interlude-card--good::after {
+  content: '';
+  position: absolute;
+  inset: -40% -30%;
+  background: linear-gradient(
+    110deg,
+    transparent 42%,
+    rgba(157, 243, 211, 0.15) 50%,
+    transparent 58%
+  );
+  transform: translateX(-60%);
+  animation: cardSweep 1.35s var(--ease-out) 0.15s both;
+  pointer-events: none;
+}
+
+@keyframes cardSweep {
+  from {
+    transform: translateX(-60%);
+  }
+  to {
+    transform: translateX(60%);
+  }
+}
+
+/* Lobby: the room code glows while it decodes. */
+.lobby-banner__code-value {
+  text-shadow: 0 0 22px rgba(124, 108, 255, 0.55);
+}
+
+/* Winner moment: breathing glow, drifting crown, haloed avatar and a sweep. */
+.winner-card:not(.winner-card--none) .winner-card__glow {
+  animation: winnerGlow 5.5s ease-in-out infinite;
+}
+
+@keyframes winnerGlow {
+  0%,
+  100% {
+    opacity: 0.82;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+.winner-card__crown,
+.winner-card__tie-icon {
+  animation: crownFloat 3.8s ease-in-out infinite;
+}
+
+@keyframes crownFloat {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+
+.winner-card__crown::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 209, 102, 0.5);
+  animation: crownRing 2.8s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes crownRing {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.8;
+  }
+  70%,
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+.winner-card__person .avatar {
+  box-shadow:
+    0 0 0 3px rgba(255, 209, 102, 0.45),
+    0 0 36px -4px rgba(255, 209, 102, 0.7);
+}
+
+.winner-card:not(.winner-card--none)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 42%,
+    rgba(255, 255, 255, 0.09) 50%,
+    transparent 58%
+  );
+  transform: translateX(-100%);
+  animation: winnerSweep 2.1s var(--ease-out) 0.25s 2 both;
+  pointer-events: none;
+}
+
+@keyframes winnerSweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-dots__dot.is-current,
+  .timer-bar__fill::after,
+  .option-btn.is-selected:not(:disabled),
+  .question-view.is-timeup .question-card,
+  .answer-locked__icon::after,
+  .interlude-card--good::after,
+  .winner-card:not(.winner-card--none) .winner-card__glow,
+  .winner-card__crown,
+  .winner-card__tie-icon,
+  .winner-card__crown::after,
+  .winner-card:not(.winner-card--none)::before {
+    animation: none !important;
   }
 }

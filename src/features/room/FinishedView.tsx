@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Check,
@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { roomsApi } from '../../api/client';
+import { AnimatedNumber } from '../../components/ui/AnimatedNumber';
 import { Alert } from '../../components/ui/Alert';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
@@ -31,6 +32,7 @@ import {
   ordinal,
   pluralize,
 } from '../../lib/format';
+import { cancelAnimation, enter, pop } from '../../lib/motion';
 import type {
   AllAnswers,
   GameResults,
@@ -38,6 +40,7 @@ import type {
   ReviewQuestion,
 } from '../../types/api';
 import { LeaderboardList } from './Leaderboard';
+import { ResultCards } from './ResultCards';
 import { RoomMessage } from './RoomGate';
 import { winnersFromLeaderboard, type FinishedSummary } from './roomReducer';
 
@@ -131,7 +134,8 @@ function WinnerSpotlight({
             <div>
               <h1>{winner.username}</h1>
               <p className="winner-card__score">
-                {formatNumber(winner.score)} <span>points</span>
+                <AnimatedNumber value={winner.score} format={formatNumber} duration={900} delay={220} />{' '}
+                <span>points</span>
               </p>
             </div>
           </div>
@@ -160,7 +164,13 @@ function WinnerSpotlight({
           <div>
             <h1>It’s a tie!</h1>
             <p className="winner-card__score">
-              {formatNumber(winners[0].score)} <span>points each</span>
+              <AnimatedNumber
+                value={winners[0].score}
+                format={formatNumber}
+                duration={900}
+                delay={220}
+              />{' '}
+              <span>points each</span>
             </p>
           </div>
           {iWon && <Badge tone="success">You tied for first!</Badge>}
@@ -288,7 +298,13 @@ export function FinishedView({ code, summary, youId, isHost, standalone = false 
   const [allError, setAllError] = useState<unknown>(null);
   const [allRetry, setAllRetry] = useState(0);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
   const activeSummary = summary ?? restSummary;
+  const celebrationKey = activeSummary
+    ? `${activeSummary.code}:${activeSummary.finishedAt}`
+    : null;
 
   // Reload case: the socket can't rejoin a finished room, so fetch results over REST.
   useEffect(() => {
@@ -418,6 +434,31 @@ export function FinishedView({ code, summary, youId, isHost, standalone = false 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allWanted, allRetry, code]);
 
+  // Winner moment: card, crown/avatar and score land with anime.js; board rows follow.
+  useEffect(() => {
+    if (!celebrationKey) return;
+    const root = rootRef.current;
+    if (!root) return;
+    const card = root.querySelector<HTMLElement>('.winner-card');
+    const crown = root.querySelector<HTMLElement>('.winner-card__crown svg');
+    const tieIcon = root.querySelector<HTMLElement>('.winner-card__tie-icon svg');
+    const avatar = root.querySelector<HTMLElement>('.winner-card__person .avatar');
+    const tieCards = Array.from(root.querySelectorAll<HTMLElement>('.winner-tie-card'));
+    const boardCard = root.querySelector<HTMLElement>('.finished-board__card');
+    const boardRows = Array.from(
+      root.querySelectorAll<HTMLElement>('.finished-board .leaderboard__row'),
+    );
+    const animations = [
+      enter(card, { y: 18, duration: 420, ease: 'outCubic' }),
+      pop(crown ?? tieIcon, { scaleFrom: 0.35, duration: 620, delay: 120, ease: 'outBack' }),
+      pop(avatar, { scaleFrom: 0.75, duration: 520, delay: 120, ease: 'outBack' }),
+      enter(tieCards, { y: 12, duration: 360, step: 55, delay: 140, ease: 'outCubic' }),
+      enter(boardCard, { y: 14, duration: 380, delay: 100, ease: 'outCubic' }),
+      enter(boardRows, { y: 8, duration: 320, step: 30, delay: 190, ease: 'outCubic' }),
+    ];
+    return () => animations.forEach(cancelAnimation);
+  }, [celebrationKey]);
+
   // ---- Not ready yet: loading / errors / not a participant ----
   if (!activeSummary) {
     if (resultsLoading) {
@@ -480,21 +521,51 @@ export function FinishedView({ code, summary, youId, isHost, standalone = false 
       : { id: 'review', label: 'Your answers', icon: ListChecks },
   ];
 
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number;
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (index + 1) % tabs.length;
+        break;
+      case 'ArrowLeft':
+        nextIndex = (index - 1 + tabs.length) % tabs.length;
+        break;
+      case 'Home':
+        nextIndex = 0;
+        break;
+      case 'End':
+        nextIndex = tabs.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    if (!nextTab) return;
+    setTab(nextTab.id);
+    tabRefs.current[nextIndex]?.focus();
+  };
+
   return (
-    <div className="finished">
+    <div ref={rootRef} className="finished">
       <WinnerSpotlight summary={activeSummary} youId={youId} isHost={isHost} />
 
       <div className="finished-tabs" role="tablist" aria-label="Game results">
-        {tabs.map(({ id, label, icon: Icon }) => (
+        {tabs.map(({ id, label, icon: Icon }, index) => (
           <button
             key={id}
+            ref={(node) => {
+              tabRefs.current[index] = node;
+            }}
             type="button"
             role="tab"
             id={`finished-tab-${id}`}
             aria-selected={tab === id}
             aria-controls={`finished-panel-${id}`}
+            tabIndex={tab === id ? 0 : -1}
             className={`finished-tabs__btn${tab === id ? ' is-active' : ''}`}
             onClick={() => setTab(id)}
+            onKeyDown={(event) => handleTabKeyDown(event, index)}
           >
             <Icon size={17} aria-hidden="true" />
             {label}
@@ -530,7 +601,10 @@ export function FinishedView({ code, summary, youId, isHost, standalone = false 
               <section className="card self-result">
                 <p className="eyebrow">Your result</p>
                 <div className="self-result__rank">{ordinal(selfEntry.rank)}</div>
-                <p className="self-result__score">{formatNumber(selfEntry.score)} pts</p>
+                <p className="self-result__score">
+                  <AnimatedNumber value={selfEntry.score} format={formatNumber} duration={900} delay={260} />{' '}
+                  pts
+                </p>
                 <p className="self-result__detail">
                   Out of {pluralize(leaderboard.length, 'player')}
                   {isHost ? ' · you hosted this room' : ''}
@@ -718,72 +792,103 @@ export function FinishedView({ code, summary, youId, isHost, standalone = false 
                         {question.answers.length === 0 ? (
                           <p className="all-answers__empty">Nobody answered this question.</p>
                         ) : (
-                          <div className="reveal-table-wrap">
-                            <table className="reveal-table">
-                              <thead>
-                                <tr>
-                                  <th scope="col">Player</th>
-                                  <th scope="col">Answer</th>
-                                  <th scope="col">Result</th>
-                                  <th scope="col" className="reveal-table__num">
-                                    Points
-                                  </th>
-                                  <th scope="col" className="reveal-table__num">
-                                    Time
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {question.answers.map((answer) => (
-                                  <tr key={answer.userId} className={answer.userId === youId ? 'is-me' : ''}>
-                                    <td>
-                                      <span className="reveal-player">
-                                        <Avatar
-                                          username={answer.username ?? 'Player'}
-                                          seed={answer.userId}
-                                          size={28}
-                                        />
-                                        <span className="reveal-player__name">
-                                          {answer.username ?? 'Unknown player'}
-                                        </span>
-                                      </span>
-                                    </td>
-                                    <td>
-                                      <span
-                                        className={`pick-pill${
-                                          answer.isCorrect ? ' pick-pill--correct' : ' pick-pill--wrong'
-                                        }`}
-                                      >
-                                        {optionLetter(answer.selectedIndex)}
-                                      </span>{' '}
-                                      <span className="all-answers__choice">
-                                        {question.options[answer.selectedIndex] ?? ''}
-                                      </span>
-                                    </td>
-                                    <td>
-                                      {answer.isCorrect ? (
-                                        <Badge tone="success" icon={<Check size={13} aria-hidden="true" />}>
-                                          Correct
-                                        </Badge>
-                                      ) : (
-                                        <Badge tone="danger" icon={<X size={13} aria-hidden="true" />}>
-                                          Wrong
-                                        </Badge>
-                                      )}
-                                    </td>
-                                    <td className="reveal-table__num">
-                                      <strong>
-                                        {answer.isCorrect ? `+${formatNumber(answer.pointsAwarded)}` : '0'}
-                                      </strong>
-                                    </td>
-                                    <td className="reveal-table__num reveal-table__time">
-                                      {formatResponseTime(answer.responseTimeMs)}
-                                    </td>
+                          <>
+                            <div className="reveal-table-wrap reveal-table-wrap--wide">
+                              <table className="reveal-table">
+                                <thead>
+                                  <tr>
+                                    <th scope="col">Player</th>
+                                    <th scope="col">Answer</th>
+                                    <th scope="col">Result</th>
+                                    <th scope="col" className="reveal-table__num">
+                                      Points
+                                    </th>
+                                    <th scope="col" className="reveal-table__num">
+                                      Time
+                                    </th>
                                   </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
+                                </thead>
+                                <tbody>
+                                  {question.answers.map((answer) => (
+                                    <tr
+                                      key={answer.userId}
+                                      className={answer.userId === youId ? 'is-me' : ''}
+                                    >
+                                      <td>
+                                        <span className="reveal-player">
+                                          <Avatar
+                                            username={answer.username ?? 'Player'}
+                                            seed={answer.userId}
+                                            size={28}
+                                          />
+                                          <span className="reveal-player__name">
+                                            {answer.username ?? 'Unknown player'}
+                                          </span>
+                                        </span>
+                                      </td>
+                                      <td>
+                                        <span
+                                          className={`pick-pill${
+                                            answer.isCorrect
+                                              ? ' pick-pill--correct'
+                                              : ' pick-pill--wrong'
+                                          }`}
+                                        >
+                                          {optionLetter(answer.selectedIndex)}
+                                        </span>{' '}
+                                        <span className="all-answers__choice">
+                                          {question.options[answer.selectedIndex] ?? ''}
+                                        </span>
+                                      </td>
+                                      <td>
+                                        {answer.isCorrect ? (
+                                          <Badge
+                                            tone="success"
+                                            icon={<Check size={13} aria-hidden="true" />}
+                                          >
+                                            Correct
+                                          </Badge>
+                                        ) : (
+                                          <Badge
+                                            tone="danger"
+                                            icon={<X size={13} aria-hidden="true" />}
+                                          >
+                                            Wrong
+                                          </Badge>
+                                        )}
+                                      </td>
+                                      <td className="reveal-table__num">
+                                        <strong>
+                                          {answer.isCorrect
+                                            ? `+${formatNumber(answer.pointsAwarded)}`
+                                            : '0'}
+                                        </strong>
+                                      </td>
+                                      <td className="reveal-table__num reveal-table__time">
+                                        {formatResponseTime(answer.responseTimeMs)}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+
+                            <ResultCards
+                              label={`Question ${question.index + 1} answers`}
+                              emptyLabel="Nobody answered this question."
+                              entries={question.answers.map((answer) => ({
+                                userId: answer.userId,
+                                username: answer.username ?? 'Unknown player',
+                                isMe: answer.userId === youId,
+                                selectedIndex: answer.selectedIndex,
+                                selectedText: question.options[answer.selectedIndex] ?? '',
+                                isCorrect: answer.isCorrect,
+                                answered: true,
+                                pointsAwarded: answer.pointsAwarded,
+                                responseTimeMs: answer.responseTimeMs,
+                              }))}
+                            />
+                          </>
                         )}
                       </article>
                     </li>

@@ -23,6 +23,32 @@ export function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
+  const progressRef = useRef<HTMLSpanElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+
+  // Glass nav condenses after scrolling; a hairline progress bar tracks the page.
+  useEffect(() => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const y = window.scrollY;
+      setScrolled(y > 14);
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const progress = max > 0 ? Math.min(1, Math.max(0, y / max)) : 0;
+      progressRef.current?.style.setProperty('--scroll-progress', progress.toFixed(4));
+    };
+    const onScroll = () => {
+      if (!raf) raf = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [location.pathname]);
 
   // Close menus after navigating.
   useEffect(() => {
@@ -62,7 +88,7 @@ export function Navbar() {
   const registerTo = `/register?next=${encodeURIComponent(location.pathname + location.search)}`;
 
   return (
-    <header className="nav">
+    <header className={`nav${scrolled ? ' is-scrolled' : ''}`}>
       <div className="nav__inner container">
         <div className="nav__left">
           <Logo />
@@ -139,7 +165,7 @@ export function Navbar() {
               <Link to={loginTo} className="btn btn-ghost btn-sm">
                 Log in
               </Link>
-              <Link to={registerTo} className="btn btn-primary btn-sm">
+              <Link to={registerTo} className="btn btn-primary btn-sm" data-magnetic>
                 Sign up
               </Link>
             </div>
@@ -156,6 +182,8 @@ export function Navbar() {
           </button>
         </div>
       </div>
+
+      <span ref={progressRef} className="nav__progress" aria-hidden="true" />
 
       {menuOpen && (
         <div className="nav__mobile">

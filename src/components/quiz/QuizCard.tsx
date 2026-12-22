@@ -31,7 +31,7 @@ export function QuizCard({
   const extraTags = quiz.tags.length - visibleTags.length;
 
   return (
-    <article className="quiz-card">
+    <article className="quiz-card" data-tilt>
       <div className="quiz-card__top">
         <div className="quiz-card__badges">
           {quiz.category && <Badge tone="primary">{quiz.category}</Badge>}

@@ -18,6 +18,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { Spinner } from '../../components/ui/Spinner';
 import { useToast } from '../../context/ToastContext';
 import { describeError } from '../../lib/errors';
+import { cancelAnimation, enter, scramble } from '../../lib/motion';
 import type { AckResponse, GameStartData } from '../../types/socket';
 import type { RoomGameState } from './roomReducer';
 import { InvitePanel } from './InvitePanel';
@@ -62,6 +63,9 @@ export function LobbyView({ state, startGame, onCancelRoom, onLeaveRoom }: Lobby
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const mountedRef = useRef(true);
+  const rosterRef = useRef<HTMLUListElement>(null);
+  const codeRef = useRef<HTMLElement>(null);
+  const seenRosterRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     mountedRef.current = true;
@@ -74,6 +78,44 @@ export function LobbyView({ state, startGame, onCancelRoom, onLeaveRoom }: Lobby
   useEffect(() => {
     setStartError(null);
   }, [state.players.length, state.hostId]);
+
+  // New roster rows ease in as players take their seats; existing rows stay put.
+  const rosterKey = state.players.map((player) => player.userId).join('|');
+  useEffect(() => {
+    const list = rosterRef.current;
+    if (!list) return;
+    const fresh = Array.from(list.querySelectorAll<HTMLElement>('.roster__row')).filter(
+      (row) => !seenRosterRef.current.has(row.dataset.userId ?? ''),
+    );
+    if (fresh.length === 0) return;
+    const markSeen = () => {
+      fresh.forEach((row) => seenRosterRef.current.add(row.dataset.userId ?? ''));
+    };
+    const animation = enter(fresh, {
+      y: 10,
+      duration: 320,
+      step: 45,
+      ease: 'outCubic',
+      onComplete: markSeen,
+    });
+    if (!animation) markSeen();
+    return () => cancelAnimation(animation);
+  }, [rosterKey]);
+
+  // Decode the room code on arrival so the share code is the star of the lobby.
+  useEffect(() => {
+    const animation = scramble(codeRef.current, {
+      text: state.code,
+      duration: 950,
+      delay: 220,
+      chars: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
+      cursor: '_',
+      revealRate: 48,
+      settleRate: 22,
+      ariaLabel: state.code,
+    });
+    return () => cancelAnimation(animation);
+  }, [state.code]);
 
   const isHost = state.you.isHost;
   const players = state.players;
@@ -142,7 +184,7 @@ export function LobbyView({ state, startGame, onCancelRoom, onLeaveRoom }: Lobby
           </p>
           <div className="lobby-banner__code">
             <span className="lobby-banner__code-label">Room code</span>
-            <code className="lobby-banner__code-value">{state.code}</code>
+            <code ref={codeRef} className="lobby-banner__code-value">{state.code}</code>
             <CopyButton
               text={state.code}
               label="Copy code"
@@ -193,12 +235,12 @@ export function LobbyView({ state, startGame, onCancelRoom, onLeaveRoom }: Lobby
               <div className="lobby-waiting" role="status">
                 <Spinner size={20} />
                 <div>
-                  <strong>Waiting for the host</strong>
-                  <span>
+                  <strong>
                     {hostPlayer
-                      ? `${hostPlayer.username} starts the game when everyone’s in.`
-                      : 'The game starts as soon as the host is ready.'}
-                  </span>
+                      ? `Waiting for ${hostPlayer.username} to start`
+                      : 'Waiting for the host to start'}
+                  </strong>
+                  <span>You’re in. The first question appears here for everyone at the same moment.</span>
                 </div>
               </div>
               <button
@@ -274,13 +316,14 @@ export function LobbyView({ state, startGame, onCancelRoom, onLeaveRoom }: Lobby
               }
             />
           ) : (
-            <ul className="roster">
+            <ul className="roster" ref={rosterRef}>
               {players.map((player, index) => {
                 const isSelf = player.userId === state.you.id;
                 const isHostPlayer = player.userId === state.hostId;
                 return (
                   <li
                     key={player.userId}
+                    data-user-id={player.userId}
                     className={`roster__row${isSelf ? ' is-me' : ''}${player.connected ? '' : ' is-offline'}`}
                   >
                     <span className="roster__index">{index + 1}</span>

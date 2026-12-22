@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { Check, Sparkles, Trophy, X, Zap } from 'lucide-react';
+import { AnimatedNumber } from '../../components/ui/AnimatedNumber';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
 import { Spinner } from '../../components/ui/Spinner';
@@ -8,7 +10,9 @@ import {
   formatResponseTime,
   optionLetter,
 } from '../../lib/format';
+import { cancelAnimation, enter, pop } from '../../lib/motion';
 import { LeaderboardList } from './Leaderboard';
+import { ResultCards } from './ResultCards';
 import type { RoomGameState } from './roomReducer';
 
 interface InterludeViewProps {
@@ -18,9 +22,36 @@ interface InterludeViewProps {
 export function InterludeView({ state }: InterludeViewProps) {
   const interlude = state.interlude;
   const remainingMs = useCountdown(interlude?.endsAtMs ?? null, state.clockOffsetMs);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const result = state.lastResult;
+  const resultKey = result ? `${result.index}:${result.players.length}` : `waiting:${interlude?.index ?? -2}`;
+
+  // Three-beat reveal with anime.js: card → correct answer → per-player rows, then standings.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const card = root.querySelector<HTMLElement>('.interlude-card');
+    const answer = root.querySelector<HTMLElement>('.reveal-answer');
+    const self = root.querySelector<HTMLElement>('.reveal-self');
+    const nextUp = root.querySelector<HTMLElement>('.next-up');
+    const compact = window.matchMedia('(max-width: 640px)').matches;
+    const rows = compact
+      ? Array.from(root.querySelectorAll<HTMLElement>('.result-card'))
+      : Array.from(root.querySelectorAll<HTMLElement>('.reveal-table tbody tr'));
+    const boardRows = Array.from(root.querySelectorAll<HTMLElement>('.leaderboard__row'));
+    const animations = [
+      enter(card, { y: 16, duration: 360, ease: 'outCubic' }),
+      pop(nextUp, { scaleFrom: 0.85, duration: 420, delay: 60, ease: 'outBack' }),
+      pop(answer, { scaleFrom: 0.88, duration: 460, delay: 80, ease: 'outBack' }),
+      enter(self, { y: 10, duration: 320, delay: 110, ease: 'outCubic' }),
+      enter(rows, { y: 10, duration: 300, step: 35, delay: compact ? 150 : 130, ease: 'outCubic' }),
+      enter(boardRows, { y: 8, duration: 300, step: 30, delay: 190, ease: 'outCubic' }),
+    ];
+    return () => animations.forEach(cancelAnimation);
+  }, [resultKey]);
+
   if (!interlude) return null;
 
-  const result = state.lastResult;
   const isPlayer = state.players.some((player) => player.userId === state.you.id);
   const selfResult = result?.players.find((player) => player.userId === state.you.id) ?? null;
   const totalMs = Math.max(0, state.settings.interludeSec * 1000);
@@ -77,7 +108,7 @@ export function InterludeView({ state }: InterludeViewProps) {
       : `Question ${questionNumber} of ${totalQuestions} complete`;
 
   return (
-    <div className="interlude">
+    <div ref={rootRef} className="interlude">
       <div className="interlude-grid">
         <div className="interlude-main">
           <section className={`interlude-card card interlude-card--${mood}`}>
@@ -88,7 +119,11 @@ export function InterludeView({ state }: InterludeViewProps) {
                 <p className="interlude-card__sub">{sub}</p>
               </div>
               {hasTimer ? (
-                <div className="next-up" role="timer" aria-label={`${nextLabel} ${secondsLeft} seconds`}>
+                <div
+                  className={`next-up${secondsLeft <= 3 ? ' next-up--urgent' : ''}`}
+                  role="timer"
+                  aria-label={`${nextLabel} ${secondsLeft} seconds`}
+                >
                   <span className="next-up__label">{nextLabel}</span>
                   <span className="next-up__time">
                     {secondsLeft}
@@ -172,7 +207,15 @@ export function InterludeView({ state }: InterludeViewProps) {
                       </div>
                       <div className="reveal-self__stats">
                         <span>
-                          <strong>+{formatNumber(selfResult.pointsAwarded)}</strong> pts
+                          <strong>
+                            <AnimatedNumber
+                              value={selfResult.pointsAwarded}
+                              prefix="+"
+                              duration={640}
+                              delay={180}
+                            />
+                          </strong>{' '}
+                          pts
                         </span>
                         <span>{formatResponseTime(selfResult.responseTimeMs)}</span>
                       </div>
@@ -189,7 +232,7 @@ export function InterludeView({ state }: InterludeViewProps) {
                   )}
                 </div>
 
-                <div className="reveal-table-wrap">
+                <div className="reveal-table-wrap reveal-table-wrap--wide">
                   <table className="reveal-table">
                     <thead>
                       <tr>
@@ -263,6 +306,25 @@ export function InterludeView({ state }: InterludeViewProps) {
                     </tbody>
                   </table>
                 </div>
+
+                <ResultCards
+                  entries={result.players.map((player) => ({
+                    userId: player.userId,
+                    username: player.username,
+                    isMe: player.userId === state.you.id,
+                    selectedIndex: player.selectedIndex,
+                    selectedText:
+                      player.selectedIndex !== null
+                        ? (state.lastOptions?.[player.selectedIndex] ??
+                          (player.isCorrect ? result.correctOption : null))
+                        : null,
+                    isCorrect: player.isCorrect,
+                    answered: player.answered,
+                    pointsAwarded: player.pointsAwarded,
+                    responseTimeMs: player.responseTimeMs,
+                  }))}
+                  emptyLabel="No players were in this round."
+                />
               </>
             )}
           </section>
